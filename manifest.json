@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "AppRoute",
+  "version": "1.3.3",
+  "host_permissions": ["http://127.0.0.1/*"],
+  "description": "Маршрут текущего сайта через VPN или напрямую с помощью AppRoute для Windows.",
+  "permissions": [
+    "alarms",
+    "activeTab",
+    "proxy",
+    "storage"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Маршрут сайта"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  }
+}

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru"><meta charset="utf-8"><title>AppRoute</title>
+<style>
+*{box-sizing:border-box}body{width:326px;margin:0;padding:18px;background:#f6f8fc;font:14px/1.45 "Segoe UI",sans-serif;color:#142942}
+header,button,summary,li{display:flex;align-items:center;justify-content:space-between}
+header{font-weight:700;font-size:19px;color:#2459bd}h1{font-size:17px;margin:17px 0 0;overflow-wrap:anywhere}
+button{color:inherit;cursor:pointer;background:white;font:600 14px "Segoe UI";border:1px solid #d5deeb;border-radius:10px;padding:12px;width:100%;margin:7px 0}
+button:hover{border-color:#2563eb}button[aria-pressed=true]{background:#e5efff;border-color:#2563eb;color:#174eae}
+button[aria-pressed=true]::after{content:"✓"}button:disabled{opacity:.55}
+p,small,summary{font-size:12px;color:#536880;font-weight:400}p{margin:5px 0 12px}
+summary{cursor:pointer;padding:9px 0}summary::after{content:"⌄"}ul{list-style:none;padding:0;margin:0}
+li{font-size:12px;overflow-wrap:anywhere;gap:8px}li button{width:auto;padding:3px 8px}#error{color:#a83021}#reset{font-size:12px;justify-content:center}
+</style>
+<header>AppRoute <small>Chrome</small></header>
+<h1 id="domain">Маршрут сайта</h1>
+<p id="scope"></p>
+<section hidden id="choices">
+<button data-mode="direct">Напрямую</button>
+<button data-mode="vpn">Через VPN</button>
+<button data-mode="auto">По умолчанию</button>
+</section>
+<p id="error" role="alert"></p>
+<p id="connection">Когда AppRoute выключен, сайты используют обычный маршрут Windows. Правила сохраняются.</p>
+<details><summary id="summary">Правила сайтов</summary><ul></ul>
+<button id="reset">Сбросить все правила</button></details>
+<script src="routing.js"></script><script src="popup.js"></script></html>
