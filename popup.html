@@ -31,21 +31,36 @@ summary{cursor:pointer;padding:9px 0}
 summary::after{content:"⌄"}
 details[open] summary::after{transform:rotate(180deg)}
 ul{list-style:none;padding:0;margin:0}
+label{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;margin-top:14px}
+input{accent-color:var(--brand);margin:0;width:16px;height:16px}
+#hosts{max-height:135px;overflow:auto}
+#hosts li{padding:4px 0;border-top:1px solid var(--line)}
+#hosts small{white-space:nowrap}
 li{font-size:12px;overflow-wrap:anywhere;gap:8px}
 li button{width:auto;padding:3px 8px}
 #error{color:var(--error)}
 #reset{font-size:12px;justify-content:center}
+#transfer{display:flex;gap:6px}
+#transfer button{justify-content:center;font-size:12px;padding:8px}
+textarea{width:100%;resize:vertical;background:var(--surface);color:inherit;border:1px solid var(--line);border-radius:6px;padding:6px}
 </style>
-<header>AppRoute <small>Chrome</small></header>
+<header>AppRoute <small>Chrome  ·  2.0</small></header>
 <h1 id="domain">Маршрут сайта</h1>
 <p id="scope"></p>
 <section hidden id="choices">
 <button data-mode="direct">Напрямую</button>
 <button data-mode="vpn">Через VPN</button>
 <button data-mode="auto">По умолчанию</button>
+<label><input id="discover" type="checkbox" disabled>Обнаруживать домены сайта</label>
+<p id="hint"></p>
+<details hidden id="found"><summary id="count"></summary><ul id="hosts"></ul>
+<p>Для общего адреса приоритет у VPN. Ручные правила важнее. Отключение флажка удалит этот список.</p></details>
 </section>
 <p id="error" role="alert"></p>
 <p id="connection">Когда AppRoute выключен, сайты используют обычный маршрут Windows. Правила сохраняются.</p>
-<details><summary id="summary">Правила сайтов</summary><ul></ul>
-<button id="reset">Сбросить все правила</button></details>
+<details><summary id="summary">Правила сайтов</summary><ul id="rules"></ul>
+<button id="reset">Сбросить все правила</button>
+<textarea id="backup" rows="2" placeholder="Вставь сюда копию правил" aria-label="Копия правил"></textarea>
+<div id="transfer"><button id="copy">Копировать правила</button><button id="import">Импортировать</button></div>
+<p id="transferStatus" role="status"></p></details>
 <script src="routing.js"></script><script src="popup.js"></script></html>

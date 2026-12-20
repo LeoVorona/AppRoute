@@ -7,9 +7,62 @@ using System.IO;
 using System.Linq;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
+
+[assembly: System.Reflection.AssemblyTitle("AppRoute")]
+[assembly: System.Reflection.AssemblyProduct("AppRoute")]
+[assembly: System.Reflection.AssemblyVersion("2.0.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("2.0.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersion("2.0")]
+
+static class Bundle {
+    static readonly string Root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "AppRoute");
+    public static readonly string Chrome = Path.Combine(Root, "Chrome");
+    public static readonly string Engine = Path.Combine(Root, "Runtime", "sing-box.exe");
+
+    static void CheckPath(string path) {
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new IOException("Обнаружена ссылка вместо папки или файла AppRoute. Проверьте " + path);
+    }
+
+    static void Extract(string directory, params string[] names) {
+        Directory.CreateDirectory(directory);
+        CheckPath(directory);
+        foreach (string name in names) {
+            string path = Path.Combine(directory, name);
+            using (var input = typeof(Bundle).Assembly.GetManifestResourceStream(name)) {
+                if (input == null) throw new InvalidDataException("В сборке отсутствует " + name);
+                bool exists = File.Exists(path);
+                if (exists) {
+                    CheckPath(path);
+                    using (var file = File.OpenRead(path))
+                    using (var sha = SHA256.Create()) {
+                        if (file.Length == input.Length && sha.ComputeHash(file).SequenceEqual(sha.ComputeHash(input))) continue;
+                    }
+                    input.Position = 0;
+                }
+                string temp = Path.Combine(directory, Path.GetRandomFileName());
+                try {
+                    using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                        input.CopyTo(output);
+                    if (exists) File.Replace(temp, path, null);
+                    else File.Move(temp, path);
+                } finally { if (File.Exists(temp)) File.Delete(temp); }
+            }
+        }
+    }
+
+    public static void Install(string root) {
+        Directory.CreateDirectory(root);
+        CheckPath(root);
+        Extract(Path.Combine(root, "Runtime"), "sing-box.exe", "wintun.dll", "LICENSE-sing-box.txt", "LICENSE-wintun.txt");
+        Extract(Path.Combine(root, "Chrome"), "popup.html", "popup.js", "routing.js", "worker.js", "manifest.json");
+    }
+    public static void Prepare() { Install(Root); }
+}
 
 class CatalogItem {
     public string Name;
@@ -22,7 +75,7 @@ class Preferences {
     public Dictionary<string, string[]> Groups;
     public bool LeagueUngrouped;
     public bool? ChromeOnly;
-    public bool ShowSystem, ShowLog, DarkTheme;
+    public bool ShowSystem, ShowLog, DarkTheme, UseGVisor;
     public bool CloseToTray = true;
     public string Internet = "", Vpn = "", Default = "vpn";
     public Dictionary<string, string> Apps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -63,7 +116,7 @@ static class Configuration {
                 string[] paths = p.Apps.Where(x => x.Value == route).Select(x => Pattern(x.Key)).ToArray();
                 if (paths.Length > 0) rules.Add(Obj("process_path_regex", paths, "action", "route", "outbound", route));
             }
-            inbounds.Add(Obj("type", "tun", "tag", "app-tun", "interface_name", "AppRoute", "address", new[] { "172.30.251.1/30", "fdfe:dcba:9876::1/126" }, "mtu", 1500, "auto_route", true, "stack", "mixed",
+            inbounds.Add(Obj("type", "tun", "tag", "app-tun", "interface_name", "AppRoute", "address", new[] { "172.30.251.1/30", "fdfe:dcba:9876::1/126" }, "mtu", 1500, "auto_route", true, "stack", p.UseGVisor ? "gvisor" : "mixed",
                 "route_address", new[] { "0.0.0.0/2", "64.0.0.0/2", "128.0.0.0/2", "192.0.0.0/2", "::/2", "4000::/2", "8000::/2", "c000::/2" },
                 "route_exclude_address", new[] { "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/4", "255.255.255.255/32", "fc00::/7", "fe80::/10", "ff00::/8" }));
         }
@@ -157,7 +210,7 @@ class RouterForm : Form {
     Color edge { get { return prefs.DarkTheme ? Color.FromArgb(71, 86, 109) : Color.FromArgb(209, 218, 231); } }
     Color selectionColor { get { return prefs.DarkTheme ? Color.FromArgb(41, 76, 125) : Color.FromArgb(219, 234, 254); } }
     readonly string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AppRoute");
-    readonly string engine = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sing-box.exe");
+    readonly string engine = Bundle.Engine;
     List<Adapter> adapters = new List<Adapter>();
     sealed class ProcessGrid : DataGridView {
         public ProcessGrid() {
@@ -197,7 +250,7 @@ class RouterForm : Form {
         if (testFolder != null) folder = testFolder;
         Directory.CreateDirectory(folder);
         LoadPrefs();
-        Text = "AppRoute 1.4 — маршрутизация приложений";
+        Text = "AppRoute 2.0 — маршрутизация приложений";
         Font = new Font("Segoe UI", 10); ForeColor = ink; BackColor = Color.FromArgb(245, 247, 251);
         StartPosition = FormStartPosition.CenterScreen; Size = new Size(1160, 800); MinimumSize = new Size(950, 690);
         LayoutUi();
@@ -734,7 +787,7 @@ class RouterForm : Form {
         else All("auto");
     }
     void ShowSettings() {
-        using (var dialog = new Form { Text = "Настройки", Font = Font, ClientSize = new Size(680, 544),
+        using (var dialog = new Form { Text = "Настройки", Font = Font, ClientSize = new Size(680, 584),
             FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent,
             MinimizeBox = false, MaximizeBox = false, BackColor = Color.White, ForeColor = ink }) {
             var system = new CheckBox { Text = "Показать системные процессы", Checked = prefs.ShowSystem };
@@ -745,7 +798,7 @@ class RouterForm : Form {
             bool enabled = false;
             try { enabled = startup.Checked = LogonTask.Enabled(); }
             catch (Exception ex) { startup.Enabled = false; Append("Автозапуск: " + ex.Message); }
-            foreach (int y in new[] { 214, 357 }) {
+            foreach (int y in new[] { 254, 397 }) {
                 dialog.Controls.Add(new Panel { BackColor = edge, Location = new Point(22, y), Size = new Size(636, 1) });
             }
             var heading = Caption("Сеть", 13, true);
@@ -754,10 +807,11 @@ class RouterForm : Form {
             var internet = new RouteCombo { Name = "Internet" };
             var vpn = new RouteCombo { Name = "Vpn" };
             var fallback = new RouteCombo { Name = "Default" };
-            var labels = new[] { "Обычный интернет", "VPN-интерфейс", "Маршрут по умолчанию" };
+            var stack = new RouteCombo { Name = "TunStack" };
+            var labels = new[] { "Обычный интернет", "VPN-интерфейс", "Маршрут по умолчанию", "Стек TUN" };
             int index = 0;
-            foreach (var field in new[] { internet, vpn, fallback }) {
-                int y = 67 + index * 49;
+            foreach (var field in new[] { internet, vpn, fallback, stack }) {
+                int y = 67 + index * 46;
                 var label = Caption(labels[index++], 10, false);
                 label.Location = new Point(20, y + 3);
                 field.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -769,6 +823,10 @@ class RouterForm : Form {
             fallback.Items.AddRange(new object[] { Vpn, Direct });
             fallback.SelectedItem = prefs.Default == "direct" ? Direct : Vpn;
             fallback.DropDownWidth = fallback.Width;
+            stack.Items.AddRange(new object[] { "Mixed (по умолчанию)", "gVisor" });
+            stack.SelectedIndex = prefs.UseGVisor ? 1 : 0;
+            stack.DropDownWidth = stack.Width;
+            stack.Enabled = !browserOnly.Checked;
             var choices = adapters;
             FillAdapters(internet, choices, prefs.Internet, false, true);
             FillAdapters(vpn, choices, prefs.Vpn, true, true);
@@ -783,7 +841,7 @@ class RouterForm : Form {
             int pos = 0;
             foreach (var box in new[] { system, startup, close, journal, dark }) {
                 box.AutoSize = true;
-                box.Location = new Point(pos < 3 ? 22 : 390, 235 + 34 * (pos % 3));
+                box.Location = new Point(pos < 3 ? 22 : 390, 275 + 34 * (pos % 3));
                 dialog.Controls.Add(box);
                 pos++;
             }
@@ -791,10 +849,16 @@ class RouterForm : Form {
             cancel.DialogResult = DialogResult.Cancel;
             var resetRules = Action("Сброс правил", delegate { ConfirmReset(dialog, false); });
             var resetGroups = Action("Сброс группировок", delegate { ConfirmReset(dialog, true); });
-            var resetRow = new FlowLayoutPanel { Location = new Point(22, 378), Size = new Size(635, 48), WrapContents = false };
-            resetRow.Controls.AddRange(new Control[] { resetRules, resetGroups });
+            var resetRow = new FlowLayoutPanel { Location = new Point(22, 418), Size = new Size(635, 48), WrapContents = false };
+            var chromeFolder = Action("Папка расширения", delegate {
+                try {
+                    Bundle.Prepare();
+                    Process.Start(new ProcessStartInfo(Bundle.Chrome) { UseShellExecute = true });
+                } catch (Exception ex) { MessageBox.Show(dialog, ex.Message, "Расширение Chrome"); }
+            });
+            resetRow.Controls.AddRange(new Control[] { resetRules, resetGroups, chromeFolder });
             var note = Caption("Сброс выполняется сразу после подтверждения.", 10, false);
-            note.Location = new Point(20, 426);
+            note.Location = new Point(20, 466);
             dialog.Controls.AddRange(new Control[] { resetRow, note });
             var save = Action("Сохранить", delegate {
                 if (startup.Checked != enabled) {
@@ -804,7 +868,9 @@ class RouterForm : Form {
                 string directName = AdapterName(internet, prefs.Internet);
                 string vpnName = AdapterName(vpn, prefs.Vpn);
                 string route = fallback.SelectedItem as string == Direct ? "direct" : "vpn";
-                bool changed = prefs.Internet != directName || prefs.Vpn != vpnName || prefs.Default != route;
+                bool useGVisor = stack.SelectedIndex == 1;
+                bool changed = prefs.Internet != directName || prefs.Vpn != vpnName || prefs.Default != route || prefs.UseGVisor != useGVisor;
+                prefs.UseGVisor = useGVisor;
                 adapters = choices;
                 prefs.Internet = directName;
                 prefs.Vpn = vpnName;
@@ -819,7 +885,7 @@ class RouterForm : Form {
                 if (processesPage) RefreshApps();
                 dialog.Close();
             }, true);
-            var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, Location = new Point(15, 486), Size = new Size(650, 47) };
+            var buttons = new FlowLayoutPanel { FlowDirection = FlowDirection.RightToLeft, Location = new Point(15, 526), Size = new Size(650, 47) };
             buttons.Controls.AddRange(new Control[] { cancel, save });
             dialog.Controls.Add(buttons);
             ThemeDialog(dialog, save);
@@ -1471,7 +1537,7 @@ class RouterForm : Form {
         Process previous = child;
         try {
             if (!NetworkReady()) throw new InvalidOperationException("Подключите VPN. В настройках в разделе «Сеть» нажмите «Обновить сеть» и выберите два разных активных интерфейса.");
-            if (!File.Exists(engine)) throw new FileNotFoundException("Не найден sing-box.exe. Распакуйте весь архив.");
+            if (!File.Exists(engine) || !File.Exists(Path.Combine(Path.GetDirectoryName(engine), "wintun.dll"))) Bundle.Prepare();
             if (!reload) SavePrefs();
             string json = Configuration.Build(prefs, browserOnly.Checked);
             if (reload && json == activeConfig) { ShowActiveStatus(); return; }
@@ -1481,7 +1547,7 @@ class RouterForm : Form {
             try {
                 File.WriteAllText(candidate, json, new UTF8Encoding(false));
                 using (var check = Process.Start(new ProcessStartInfo(engine, "check -c \"" + candidate + "\"") {
-                    WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory,
+                    WorkingDirectory = Path.GetDirectoryName(engine),
                     UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true })) {
                     string error = check.StandardError.ReadToEnd();
                     check.WaitForExit();
@@ -1498,7 +1564,7 @@ class RouterForm : Form {
                     CreateNoWindow = true,
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
-                    WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory
+                    WorkingDirectory = Path.GetDirectoryName(engine)
                 },
                 EnableRaisingEvents = true
             };
@@ -1651,6 +1717,13 @@ static class Program {
         using (var mutex = new System.Threading.Mutex(true, "Local\\AppRoute-OneInstance", out first)) {
             if (!first) {
                 if (!atLogon) MessageBox.Show("AppRoute уже запущен. Откройте его двойным щелчком по значку в трее.");
+                return;
+            }
+            try { Bundle.Prepare(); }
+            catch (Exception ex) {
+                MessageBox.Show("Не удалось подготовить компоненты AppRoute.\n" + ex.Message,
+                    "AppRoute", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                Environment.ExitCode = 1;
                 return;
             }
             Application.Run(new RouterForm(null, atLogon));
