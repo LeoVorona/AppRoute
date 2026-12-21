@@ -116,9 +116,9 @@ static class Configuration {
                 string[] paths = p.Apps.Where(x => x.Value == route).Select(x => Pattern(x.Key)).ToArray();
                 if (paths.Length > 0) rules.Add(Obj("process_path_regex", paths, "action", "route", "outbound", route));
             }
-            inbounds.Add(Obj("type", "tun", "tag", "app-tun", "interface_name", "AppRoute", "address", new[] { "172.30.251.1/30", "fdfe:dcba:9876::1/126" }, "mtu", 1500, "auto_route", true, "stack", p.UseGVisor ? "gvisor" : "mixed",
-                "route_address", new[] { "0.0.0.0/2", "64.0.0.0/2", "128.0.0.0/2", "192.0.0.0/2", "::/2", "4000::/2", "8000::/2", "c000::/2" },
-                "route_exclude_address", new[] { "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/4", "255.255.255.255/32", "fc00::/7", "fe80::/10", "ff00::/8" }));
+            inbounds.Add(Obj("type", "tun", "tag", "app-tun", "interface_name", "AppRoute", "address", new[] { "172.30.251.1/30" }, "mtu", 1500, "auto_route", true, "stack", p.UseGVisor ? "gvisor" : "mixed",
+                "route_address", new[] { "0.0.0.0/2", "64.0.0.0/2", "128.0.0.0/2", "192.0.0.0/2" },
+                "route_exclude_address", new[] { "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/4", "255.255.255.255/32" }));
         }
         return new JavaScriptSerializer().Serialize(Obj(
             "log", Obj("level", "info", "timestamp", true),
@@ -250,7 +250,7 @@ class RouterForm : Form {
         if (testFolder != null) folder = testFolder;
         Directory.CreateDirectory(folder);
         LoadPrefs();
-        Text = "AppRoute 2.0 — маршрутизация приложений";
+        Text = "AppRoute 2.0 IPv4 — маршрутизация приложений";
         Font = new Font("Segoe UI", 10); ForeColor = ink; BackColor = Color.FromArgb(245, 247, 251);
         StartPosition = FormStartPosition.CenterScreen; Size = new Size(1160, 800); MinimumSize = new Size(950, 690);
         LayoutUi();
