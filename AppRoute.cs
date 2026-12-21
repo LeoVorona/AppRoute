@@ -77,7 +77,7 @@ class Preferences {
     public bool? ChromeOnly;
     public bool ShowSystem, ShowLog, DarkTheme, UseGVisor;
     public bool CloseToTray = true;
-    public string Internet = "", Vpn = "", Default = "vpn";
+    public string Internet = "", Vpn = "", Default = "direct";
     public Dictionary<string, string> Apps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 }
 
@@ -103,29 +103,38 @@ static class Configuration {
     static object BrowserProxy(string route, int port) {
         return Obj("type", "http", "tag", "chrome-" + route, "listen", "127.0.0.1", "listen_port", port);
     }
-    public static string Build(Preferences p, bool browserOnly = false) {
+    public static string Build(Preferences p, bool browserOnly = false, string ethernetDns = null) {
+        bool direct = p.Default == "direct";
+        bool useEthernetDns = direct && !browserOnly && !String.IsNullOrEmpty(ethernetDns);
         var rules = new List<object> {
             Obj("inbound", "chrome-direct", "action", "route", "outbound", "direct"),
             Obj("inbound", "chrome-vpn", "action", "route", "outbound", "vpn"),
-            Obj("port", 53, "action", "hijack-dns"),
             Obj("process_name", Protected, "action", "route", "outbound", "direct")
         };
         var inbounds = new List<object> { BrowserProxy("direct", 38871), BrowserProxy("vpn", 38872) };
         if (!browserOnly) {
+            var privateNetworks = new[] { "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16" };
+            var exclude = new List<string> { "127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/4", "255.255.255.255/32" };
+            if (useEthernetDns)
+                rules.Add(Obj("inbound", "app-tun", "port", 53, "action", "hijack-dns"));
+            if (direct)
+                rules.Add(Obj("ip_cidr", privateNetworks, "action", "route", "outbound", "direct"));
+            else
+                exclude.AddRange(privateNetworks);
             foreach (string route in new[] { "direct", "vpn" }) {
                 string[] paths = p.Apps.Where(x => x.Value == route).Select(x => Pattern(x.Key)).ToArray();
                 if (paths.Length > 0) rules.Add(Obj("process_path_regex", paths, "action", "route", "outbound", route));
             }
             inbounds.Add(Obj("type", "tun", "tag", "app-tun", "interface_name", "AppRoute", "address", new[] { "172.30.251.1/30" }, "mtu", 1500, "auto_route", true, "stack", p.UseGVisor ? "gvisor" : "mixed",
                 "route_address", new[] { "0.0.0.0/2", "64.0.0.0/2", "128.0.0.0/2", "192.0.0.0/2" },
-                "route_exclude_address", new[] { "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8", "169.254.0.0/16", "224.0.0.0/4", "255.255.255.255/32" }));
+                "route_exclude_address", exclude));
         }
         return new JavaScriptSerializer().Serialize(Obj(
             "log", Obj("level", "info", "timestamp", true),
             "dns", Obj("servers", new[] {
-                Obj("type", "udp", "tag", "upstream", "server", "9.9.9.9", "detour", p.Default),
-                Resolver("direct"), Resolver("vpn")
-            }, "final", "upstream"),
+                useEthernetDns ? Obj("type", "udp", "tag", "dns-direct", "server", ethernetDns, "detour", "direct") : Resolver("direct"),
+                Resolver("vpn")
+            }, "final", "dns-" + p.Default),
             "inbounds", inbounds,
             "outbounds", new[] { Obj("type", "direct", "tag", "direct", "domain_resolver", Obj("server", "dns-direct", "strategy", "ipv4_only"), "bind_interface", p.Internet), Obj("type", "direct", "tag", "vpn", "domain_resolver", Obj("server", "dns-vpn", "strategy", "ipv4_only"), "bind_interface", p.Vpn) },
             "route", Obj("rules", rules, "final", p.Default)));
@@ -250,7 +259,7 @@ class RouterForm : Form {
         if (testFolder != null) folder = testFolder;
         Directory.CreateDirectory(folder);
         LoadPrefs();
-        Text = "AppRoute 2.0 IPv4 — маршрутизация приложений";
+        Text = "AppRoute 2.1 IPv4 — маршрутизация приложений";
         Font = new Font("Segoe UI", 10); ForeColor = ink; BackColor = Color.FromArgb(245, 247, 251);
         StartPosition = FormStartPosition.CenterScreen; Size = new Size(1160, 800); MinimumSize = new Size(950, 690);
         LayoutUi();
@@ -918,7 +927,9 @@ class RouterForm : Form {
             && adapters.Any(a => a.Nic.Name == prefs.Vpn);
     }
     static bool IsVpn(Adapter a) {
-        return a.Nic.Description.IndexOf("OpenVPN", StringComparison.OrdinalIgnoreCase) >= 0 ||
+        return a.Nic.Name.Equals("AmneziaVPN", StringComparison.OrdinalIgnoreCase) ||
+            a.Nic.Description.IndexOf("WireGuard", StringComparison.OrdinalIgnoreCase) >= 0 ||
+            a.Nic.Description.IndexOf("OpenVPN", StringComparison.OrdinalIgnoreCase) >= 0 ||
             a.Nic.Description.IndexOf("TAP-Windows", StringComparison.OrdinalIgnoreCase) >= 0;
     }
     static List<Adapter> ActiveAdapters() {
@@ -1539,7 +1550,15 @@ class RouterForm : Form {
             if (!NetworkReady()) throw new InvalidOperationException("Подключите VPN. В настройках в разделе «Сеть» нажмите «Обновить сеть» и выберите два разных активных интерфейса.");
             if (!File.Exists(engine) || !File.Exists(Path.Combine(Path.GetDirectoryName(engine), "wintun.dll"))) Bundle.Prepare();
             if (!reload) SavePrefs();
-            string json = Configuration.Build(prefs, browserOnly.Checked);
+            string dns = null;
+            if (!browserOnly.Checked && prefs.Default == "direct") {
+                var nic = NetworkInterface.GetAllNetworkInterfaces().First(n => n.Name == prefs.Internet);
+                var address = nic.GetIPProperties().DnsAddresses.FirstOrDefault(ip =>
+                    ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork &&
+                    !System.Net.IPAddress.IsLoopback(ip) && !ip.Equals(System.Net.IPAddress.Any));
+                if (address != null) dns = address.ToString();
+            }
+            string json = Configuration.Build(prefs, browserOnly.Checked, dns);
             if (reload && json == activeConfig) { ShowActiveStatus(); return; }
             string config = Path.Combine(folder, "routing.json");
             string candidate = Path.Combine(folder, "routing.pending.json");
@@ -1587,8 +1606,9 @@ class RouterForm : Form {
             activeConfig = json;
             activeBrowserOnly = browserOnly.Checked;
             Status("Запуск маршрутизации…", muted);
+            if (!browserOnly.Checked) Append(dns == null ? "DNS: без перехвата AppRoute" : "DNS через " + prefs.Internet + ": " + dns);
             Append("Интерфейсы: " + prefs.Internet + " / " + prefs.Vpn);
-            if (!browserOnly.Checked) Append("Маршрут по умолчанию и общий DNS: " + prefs.Default + ". AmneziaVPN-service.exe: direct.");
+            if (!browserOnly.Checked) Append("Маршрут по умолчанию: " + prefs.Default + ". AmneziaVPN-service.exe: direct.");
         } catch (Exception ex) {
             bool kept = previous != null && previous == child;
             if (!kept) StopEngine();

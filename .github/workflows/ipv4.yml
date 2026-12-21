@@ -29,7 +29,7 @@ jobs:
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /codepage:65001 /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /main:IPv4Test /out:test.exe AppRoute.cs tests\IPv4.cs
           if ($LASTEXITCODE) { throw 'Test compilation failed' }
           $configs = @(./test.exe)
-          if ($LASTEXITCODE -or $configs.Count -ne 3) { throw 'Configuration tests failed' }
+          if ($LASTEXITCODE -or $configs.Count -ne 5) { throw 'Configuration tests failed' }
           foreach ($config in $configs) {
             Set-Content config.json $config -Encoding utf8NoBOM
             ./dist/sing-box.exe check -c config.json

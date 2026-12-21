@@ -1,4 +1,6 @@
-# AppRoute 2.0
+# AppRoute 2.1 IPv4
+
+Сборка форка доступна в [GitHub Actions](https://github.com/LeoVorona/AppRoute/actions/workflows/ipv4.yml). Ссылка на релиз 2.0 ниже ведёт к оригиналу без изменений форка. См. [настройку сети](IPv4.md).
 
 AppRoute для Windows 10/11 x64 позволяет выбрать Ethernet или подключённый VPN для отдельных программ, групп EXE и сайтов в Chrome.
 
