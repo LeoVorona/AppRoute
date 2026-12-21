@@ -1,0 +1,45 @@
+name: AppRoute IPv4 Windows x64
+on:
+  push:
+    branches: [ipv4-only, main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test tests/resources.test.cjs
+      - name: Verify dependencies, test configurations and build
+        shell: pwsh
+        run: |
+          function FetchVerified($url, $name, $hash) {
+            Invoke-WebRequest $url -OutFile "$name.zip"
+            if ((Get-FileHash "$name.zip").Hash -ne $hash) { throw "Invalid checksum for $name" }
+            Expand-Archive "$name.zip" $name
+          }
+          FetchVerified 'https://github.com/SagerNet/sing-box/releases/download/v1.12.12/sing-box-1.12.12-windows-amd64.zip' 'engine' '352c69526b76cd199539c0e02b4042d1acc109cde3a0a671a40af4e24290faa4'
+          FetchVerified 'https://www.wintun.net/builds/wintun-0.14.1.zip' 'driver' '07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51'
+          New-Item -ItemType Directory dist
+          Copy-Item engine/*/sing-box.exe dist
+          Copy-Item driver/wintun/bin/amd64/wintun.dll dist
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /codepage:65001 /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /main:IPv4Test /out:test.exe AppRoute.cs tests/IPv4.cs
+          if ($LASTEXITCODE) { throw 'Test compilation failed' }
+          $configs = @(./test.exe)
+          if ($LASTEXITCODE -or $configs.Count -ne 3) { throw 'Configuration tests failed' }
+          foreach ($config in $configs) {
+            Set-Content config.json $config -Encoding utf8NoBOM
+            ./dist/sing-box.exe check -c config.json
+            if ($LASTEXITCODE) { throw 'Invalid configuration' }
+          }
+          ./build.ps1 -Package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AppRoute-IPv4-x64
+          path: |
+            release/AppRoute-2.0-win-x64/AppRoute.exe
+            release/AppRoute-2.0-win-x64/LICENSE*.txt
+          if-no-files-found: error
