@@ -82,7 +82,7 @@ class Preferences {
 }
 
 static class Configuration {
-    public static readonly string[] Protected = { "openvpn.exe", "OpenVPNConnect.exe", "agent_ovpnconnect.exe", "ovpnhelper_service.exe", "ovpnagent.exe", "sing-box.exe" };
+    public static readonly string[] Protected = { "AmneziaVPN-service.exe", "openvpn.exe", "OpenVPNConnect.exe", "agent_ovpnconnect.exe", "ovpnhelper_service.exe", "ovpnagent.exe", "sing-box.exe" };
     static Dictionary<string, object> Obj(params object[] entries) {
         var result = new Dictionary<string, object>();
         for (int i = 0; i < entries.Length; i += 2) result.Add((string)entries[i], entries[i + 1]);
@@ -558,7 +558,7 @@ class RouterForm : Form {
         footer.Controls.Add(count);
         root.Controls.Add(footer, 0, 4);
         grid.SelectionChanged += delegate { if (!loading) UpdateSummary(); };
-        log.Dock = DockStyle.Fill; log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical; log.BackColor = Color.White; log.ForeColor = muted; log.Font = new Font("Consolas", 9); log.Text = "Журнал подключения\r\nПодключите OpenVPN и включите маршрутизацию.\r\n"; root.Controls.Add(new FieldFrame(log) { Dock = DockStyle.Fill }, 0, 5);
+        log.Dock = DockStyle.Fill; log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical; log.BackColor = Color.White; log.ForeColor = muted; log.Font = new Font("Consolas", 9); log.Text = "Журнал подключения\r\nПодключите VPN и включите маршрутизацию.\r\n"; root.Controls.Add(new FieldFrame(log) { Dock = DockStyle.Fill }, 0, 5);
         UpdateLogVisibility();
     }
     void AlignSearch(FieldFrame frame) {
@@ -1588,6 +1588,7 @@ class RouterForm : Form {
             activeBrowserOnly = browserOnly.Checked;
             Status("Запуск маршрутизации…", muted);
             Append("Интерфейсы: " + prefs.Internet + " / " + prefs.Vpn);
+            if (!browserOnly.Checked) Append("Маршрут по умолчанию и общий DNS: " + prefs.Default + ". AmneziaVPN-service.exe: direct.");
         } catch (Exception ex) {
             bool kept = previous != null && previous == child;
             if (!kept) StopEngine();
