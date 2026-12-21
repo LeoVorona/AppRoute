@@ -1,7 +1,7 @@
 name: AppRoute IPv4 Windows x64
 on:
   push:
-    branches: [ipv4-only, main]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -9,7 +9,7 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - run: node --test tests/resources.test.cjs
@@ -26,7 +26,7 @@ jobs:
           New-Item -ItemType Directory dist
           Copy-Item engine/*/sing-box.exe dist
           Copy-Item driver/wintun/bin/amd64/wintun.dll dist
-          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /codepage:65001 /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /main:IPv4Test /out:test.exe AppRoute.cs tests/IPv4.cs
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /codepage:65001 /r:Microsoft.CSharp.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll /main:IPv4Test /out:test.exe AppRoute.cs tests\IPv4.cs
           if ($LASTEXITCODE) { throw 'Test compilation failed' }
           $configs = @(./test.exe)
           if ($LASTEXITCODE -or $configs.Count -ne 3) { throw 'Configuration tests failed' }
@@ -36,7 +36,7 @@ jobs:
             if ($LASTEXITCODE) { throw 'Invalid configuration' }
           }
           ./build.ps1 -Package
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: AppRoute-IPv4-x64
           path: |
